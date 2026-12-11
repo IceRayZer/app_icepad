@@ -9,7 +9,8 @@ Plan de référence : `plan.md` (non publié).
 
 ## Commandes (Go dans `C:\Program Files\Go\bin`)
 - Tests : `go test ./...`
-- Build : `go build -trimpath -ldflags "-s -w" -o TouchPad.exe .`
+- Build : `go build -trimpath -ldflags "-s -w -H=windowsgui" -o TouchPad.exe .` (`-H=windowsgui` : pas de fenêtre console)
+- Release : compiler depuis un arbre propre, puis `gh release create vX.Y.Z TouchPad.exe` avec l'empreinte SHA-256 dans les notes.
 
 ## Protocole (little-endian, unités de 1/8 px CSS)
 - `0 n t:u32 dx:i16 dy:i16 dpinch:i16` : frame (n doigts, t horloge téléphone en ms)

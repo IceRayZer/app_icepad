@@ -2,6 +2,14 @@
 
 Transforme votre téléphone en pavé tactile pour ce PC. Rien à installer sur le téléphone.
 
+## Télécharger
+Prenez `TouchPad.exe` dans la [dernière release](https://github.com/IceRayZer/app_icepad/releases/latest). C'est un seul fichier, sans installation ni Go. Testé sur Windows 11 ; non testé sur Windows 10.
+
+Pour le compiler vous-même (Go requis) :
+```
+go build -trimpath -ldflags "-s -w -H=windowsgui" -o TouchPad.exe .
+```
+
 ## Démarrer
 1. Double-cliquez sur `TouchPad.exe`. Aucune fenêtre noire : le programme tourne en arrière-plan et ouvre dans votre navigateur une page avec le QR code.
 2. Scannez le QR code avec l'appareil photo du téléphone, connecté au **même Wi-Fi** que le PC.
@@ -10,7 +18,8 @@ Transforme votre téléphone en pavé tactile pour ce PC. Rien à installer sur 
 Double-cliquer de nouveau sur `TouchPad.exe` rouvre cette page. Elle contient aussi la case « Démarrer avec Windows » (lancement automatique et silencieux à l'ouverture de session) et le bouton « Quitter ». Sans la page, le programme se ferme aussi depuis le Gestionnaire des tâches (`TouchPad.exe`).
 
 ### Premier lancement
-- **SmartScreen** (« Windows a protégé votre ordinateur ») : l'exe n'est pas signé. Cliquez sur « Informations complémentaires », puis « Exécuter quand même ».
+- **SmartScreen** (« Windows a protégé votre ordinateur ») : l'exe n'est pas signé. Cliquez sur « Informations complémentaires », puis « Exécuter quand même ». Un antivirus peut aussi le signaler à tort, car il simule la souris et le clavier. Le code est ici en entier, et l'empreinte SHA-256 de chaque release est indiquée dans ses notes.
+- **Où le placer** : dans un dossier où vous pouvez écrire (Téléchargements, Documents, Bureau), pas dans `Program Files` : il y crée `touchpad.json` (vos réglages et votre jeton de connexion personnel). Ne partagez jamais ce fichier.
 - **Pare-feu** : cochez « Réseaux privés », puis Autoriser. Si le téléphone ne se connecte pas, vérifiez que le Wi-Fi est réglé en **réseau privé** dans Windows (Paramètres > Réseau et Internet > Wi-Fi > votre réseau).
 
 ## Gestes
