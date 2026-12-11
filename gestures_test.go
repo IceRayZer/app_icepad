@@ -176,6 +176,20 @@ func TestSwitcherWrapDetection(t *testing.T) {
 	}
 }
 
+// The QR code must lead with an address the phone can reach: a VPN adapter that holds the
+// default route (10.x) must not come before the real Wi-Fi or Ethernet address.
+func TestRankAddrs(t *testing.T) {
+	all := []addr{{"OpenVPN TAP-Windows", "10.8.0.2"}, {"vEthernet (WSL)", "172.20.0.1"}, {"Wi-Fi", "192.168.1.20"}, {"Ethernet", "10.104.121.5"}}
+	for def, want := range map[string]string{"10.8.0.2": "Wi-Fi", "192.168.1.20": "Wi-Fi", "10.104.121.5": "Ethernet", "": "Wi-Fi"} {
+		got := rankAddrs(all, def)
+		realFirst := got[0].Name == want && (got[1].Name == "Wi-Fi" || got[1].Name == "Ethernet")
+		virtLast := strings.Contains(got[2].Name, "TAP") || strings.Contains(got[2].Name, "WSL")
+		if len(got) != 4 || !realFirst || !virtLast {
+			t.Errorf("default route %q: %v, want %s first and the VPN/virtual adapters last", def, got, want)
+		}
+	}
+}
+
 func TestResetReleasesEverything(t *testing.T) {
 	r := &rec{}
 	e := NewEngine(defaultConfig(), r)

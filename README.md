@@ -19,6 +19,7 @@ Double-cliquer de nouveau sur `TouchPad.exe` rouvre cette page. Elle contient au
 
 ### Premier lancement
 - **SmartScreen** (« Windows a protégé votre ordinateur ») : l'exe n'est pas signé. Cliquez sur « Informations complémentaires », puis « Exécuter quand même ». Un antivirus peut aussi le signaler à tort, car il simule la souris et le clavier. Le code est ici en entier, et l'empreinte SHA-256 de chaque release est indiquée dans ses notes.
+- **Le téléphone affiche « adresse inaccessible » (`ERR_ADDRESS_UNREACHABLE`)** : le téléphone n'atteint pas le PC par l'adresse du QR code. La page du QR code liste toutes les adresses du PC (Wi-Fi, câble, VPN) : touchez un autre réseau et scannez de nouveau. Vérifiez aussi que le téléphone est sur le même Wi-Fi que le PC, sans VPN ni données mobiles. Les Wi-Fi d'école, d'entreprise ou d'invité isolent souvent les appareils : utilisez alors le partage de connexion du téléphone (le PC s'y connecte) ou le « Point d'accès sans fil mobile » de Windows (le téléphone s'y connecte), puis rechargez la page du QR code.
 - **Où le placer** : dans un dossier où vous pouvez écrire (Téléchargements, Documents, Bureau), pas dans `Program Files` : il y crée `touchpad.json` (vos réglages et votre jeton de connexion personnel). Ne partagez jamais ce fichier.
 - **Pare-feu** : cochez « Réseaux privés », puis Autoriser. Si le téléphone ne se connecte pas, vérifiez que le Wi-Fi est réglé en **réseau privé** dans Windows (Paramètres > Réseau et Internet > Wi-Fi > votre réseau).
 

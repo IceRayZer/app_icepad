@@ -16,6 +16,7 @@ import (
 	"os/signal"
 	"path/filepath"
 	"runtime"
+	"sort"
 	"strconv"
 	"strings"
 	"sync"
@@ -323,21 +324,53 @@ func withToken(cfg Config) Config {
 	return cfg
 }
 
-// localIP picks the address the phone can reach: the one used for the default route.
-func localIP() string {
+type addr struct{ Name, IP string }
+
+var virtualNames = []string{"vpn", "tap-", "tun", "virtual", "vmware", "vethernet", "hyper-v", "wsl", "tailscale", "zerotier", "docker", "npcap"}
+
+// rankAddrs orders the PC's addresses by how likely the phone can reach them: real adapters first
+// (the default-route one before the others), VPN and virtual adapters last. None is hidden, so the
+// user can pick another one on the QR page when the first does not work.
+func rankAddrs(all []addr, def string) []addr {
+	var real, virt []addr
+	for _, a := range all {
+		v := false
+		for _, n := range virtualNames {
+			v = v || strings.Contains(strings.ToLower(a.Name), n)
+		}
+		if v {
+			virt = append(virt, a)
+		} else {
+			real = append(real, a)
+		}
+	}
+	sort.SliceStable(real, func(i, j int) bool { return real[i].IP == def && real[j].IP != def })
+	return append(real, virt...)
+}
+
+func localAddrs() []addr {
+	def := ""
 	if c, err := net.Dial("udp", "8.8.8.8:80"); err == nil { // UDP dial sends nothing
-		defer c.Close()
-		if ip := c.LocalAddr().(*net.UDPAddr).IP; ip.IsPrivate() {
-			return ip.String()
+		def = c.LocalAddr().(*net.UDPAddr).IP.String()
+		c.Close()
+	}
+	var all []addr
+	ifs, _ := net.Interfaces()
+	for _, ifc := range ifs {
+		if ifc.Flags&net.FlagUp == 0 || ifc.Flags&net.FlagLoopback != 0 {
+			continue
+		}
+		as, _ := ifc.Addrs()
+		for _, a := range as {
+			if n, ok := a.(*net.IPNet); ok && n.IP.To4() != nil && n.IP.IsPrivate() {
+				all = append(all, addr{ifc.Name, n.IP.String()})
+			}
 		}
 	}
-	addrs, _ := net.InterfaceAddrs()
-	for _, a := range addrs {
-		if n, ok := a.(*net.IPNet); ok && n.IP.To4() != nil && n.IP.IsPrivate() {
-			return n.IP.String()
-		}
+	if len(all) == 0 {
+		return []addr{{"local", "127.0.0.1"}}
 	}
-	return "127.0.0.1"
+	return rankAddrs(all, def)
 }
 
 func remoteIP(r *http.Request) net.IP {
@@ -376,7 +409,7 @@ func main() {
 	setDpiAware.Call(^uintptr(3)) // per-monitor v2: real pixels, so the cursor moves by exact amounts on scaled screens
 	go watchFocus()
 	cfg := loadConfig()
-	url := fmt.Sprintf("http://%s:%d/#t=%s", localIP(), cfg.Port, cfg.Token)
+	urlFor := func(ip string) string { return fmt.Sprintf("http://%s:%d/#t=%s", ip, cfg.Port, cfg.Token) }
 
 	var mu sync.Mutex // one phone at a time drives the engine
 	out := &winOut{}
@@ -464,10 +497,24 @@ func main() {
 		}
 	}
 	mux.HandleFunc("/qr", local(func(w http.ResponseWriter, r *http.Request) {
-		fmt.Fprintf(w, qrPage, url)
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		w.Write([]byte(qrPage))
+	}))
+	mux.HandleFunc("/qr.json", local(func(w http.ResponseWriter, r *http.Request) { // read again each time: the PC may have changed network
+		type item struct{ Name, URL string }
+		var out []item
+		for _, a := range localAddrs() {
+			out = append(out, item{a.Name, urlFor(a.IP)})
+		}
+		json.NewEncoder(w).Encode(out)
 	}))
 	mux.HandleFunc("/qr.png", local(func(w http.ResponseWriter, r *http.Request) {
-		png, _ := qrcode.Encode(url, qrcode.Medium, 512)
+		as := localAddrs()
+		i, _ := strconv.Atoi(r.URL.Query().Get("i"))
+		if i < 0 || i >= len(as) {
+			i = 0
+		}
+		png, _ := qrcode.Encode(urlFor(as[i].IP), qrcode.Medium, 512)
 		w.Header().Set("Content-Type", "image/png")
 		w.Write(png)
 	}))
@@ -572,13 +619,35 @@ const qrPage = `<!doctype html><html lang="fr"><meta charset="utf-8"><meta name=
 img{width:min(70vmin,420px);image-rendering:pixelated;background:#fff;padding:16px;border-radius:12px}
 code{display:block;margin-top:12px;color:#9fe3c4;word-break:break-all;font-size:15px}p{max-width:34em;margin:16px auto;color:#b8bcc2}</style>
 <main><h1 style="font-weight:600;font-size:26px">Scannez avec votre téléphone</h1>
-<img src="/qr.png" alt="QR code de connexion au pavé tactile"><code>%s</code>
+<img id="qr" src="/qr.png" alt="QR code de connexion au pavé tactile"><code id="url"></code>
+<div id="nets" style="display:flex;flex-wrap:wrap;gap:8px;justify-content:center;margin-top:12px"></div>
 <p>Le téléphone doit être sur le même Wi-Fi que ce PC. Astuce : « Ajouter à l'écran d'accueil » pour vous reconnecter sans scanner.</p>
+<details style="max-width:34em;margin:16px auto;color:#b8bcc2"><summary style="min-height:48px;cursor:pointer;color:#eef0f2">Le téléphone affiche « adresse inaccessible » ?</summary>
+<p>Le téléphone n'atteint pas ce PC par cette adresse. Essayez dans l'ordre :</p>
+<p>1. Si plusieurs réseaux sont proposés au-dessus, touchez-en un autre et scannez de nouveau.</p>
+<p>2. Vérifiez que le téléphone est sur le même Wi-Fi que ce PC, sans VPN ni données mobiles.</p>
+<p>3. Les Wi-Fi d'école, d'entreprise ou d'invité isolent souvent les appareils les uns des autres. Activez alors le partage de connexion du téléphone et connectez-y le PC, ou activez le « Point d'accès sans fil mobile » de Windows (Paramètres &gt; Réseau et Internet) et connectez-y le téléphone. Puis rechargez cette page.</p></details>
 <p>Si Windows demande l'autorisation du pare-feu : cochez « Réseaux privés », puis Autoriser.</p>
 <p><label style="display:inline-flex;gap:10px;align-items:center;min-height:48px"><input id="auto" type="checkbox" style="width:24px;height:24px"> Démarrer avec Windows</label></p>
 <p><button id="quit" style="font:inherit;min-height:48px;padding:0 24px;border-radius:24px;border:0;background:#2c3540;color:inherit;cursor:pointer">Quitter le pavé tactile</button></p>
 <p id="msg" role="status"></p></main>
 <script>
+const nets = document.getElementById('nets');
+fetch('/qr.json').then(r => r.json()).then(list => {
+  const pick = i => {
+    document.getElementById('qr').src = '/qr.png?i=' + i;
+    document.getElementById('url').textContent = list[i].URL;
+    [...nets.children].forEach((b, k) => b.setAttribute('aria-pressed', k === i));
+  };
+  if (list.length > 1) list.forEach((n, i) => {
+    const b = document.createElement('button');
+    b.textContent = n.Name;
+    b.style.cssText = 'font:inherit;min-height:48px;padding:0 18px;border-radius:24px;border:0;background:#2c3540;color:inherit;cursor:pointer';
+    b.onclick = () => pick(i);
+    nets.appendChild(b);
+  });
+  pick(0);
+});
 const auto = document.getElementById('auto'), msg = document.getElementById('msg');
 const call = (path, method) => fetch(path, { method }).then(r => r.text());
 call('/autostart', 'GET').then(t => { auto.checked = t === 'true'; });
