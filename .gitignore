@@ -1,0 +1,5 @@
+# Jeton personnel : ne jamais publier
+touchpad.json
+
+# Binaire : à joindre à une release, pas au dépôt
+*.exe

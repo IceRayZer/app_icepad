@@ -1,0 +1,343 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#1b2129">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Pavé tactile">
+<title>Pavé tactile</title>
+<style>
+:root{--bg:#12161c;--pad:#1b2129;--raised:#232a34;--press:#303a47;--edge:#2c3540;--ink:#e9edf2;--mute:#9aa5b3;--amber:#f0b44c;--ok:#58d1a0;--bad:#ff8a7a}
+[hidden]{display:none!important}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;overflow:hidden;overscroll-behavior:none;background:var(--pad)}
+body{position:fixed;inset:0;display:flex;color:var(--ink);font:17px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+  -webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+button{font:inherit;color:inherit;border:0;background:var(--raised);touch-action:none;cursor:pointer}
+button:focus-visible,input:focus-visible,summary:focus-visible{outline:3px solid var(--amber);outline-offset:2px}
+
+/* The whole screen is the pad. */
+.surface{flex:1;display:flex;min-width:0}
+.left .surface{flex-direction:row-reverse}
+#pad{flex:1;position:relative;overflow:hidden;touch-action:none;
+  background:radial-gradient(circle at 1px 1px,rgba(233,237,242,.075) 1px,transparent 1.6px) 0 0/22px 22px,var(--pad)}
+#pad *{pointer-events:none}
+
+/* Connection indicator: over the pad, informative only. */
+#status{position:absolute;top:max(12px,env(safe-area-inset-top));left:max(14px,env(safe-area-inset-left));
+  display:flex;align-items:center;gap:8px;font-size:13px;color:var(--mute)}
+.rot #status{top:12px;left:max(14px,env(safe-area-inset-top))}
+#status .dot{flex:none;width:9px;height:9px;border-radius:50%;background:var(--amber);box-shadow:0 0 8px var(--amber)}
+#status[data-s=on] .dot{background:var(--ok);box-shadow:0 0 8px var(--ok)}
+#status[data-s=off] .dot{background:var(--bad);box-shadow:none}
+#status[data-s=on] #stxt{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+#rtt{font-variant-numeric:tabular-nums;opacity:.6}
+
+#hint{position:absolute;inset:auto 0 50% 0;transform:translateY(50%);margin:0;text-align:center;color:var(--mute);font-size:15px;padding:0 24px}
+#hint span{display:block;font-size:13px;opacity:.75;margin-top:4px}
+.ring{position:absolute;left:0;top:0;width:64px;height:64px;margin:-32px 0 0 -32px;border-radius:50%;display:none;
+  background:radial-gradient(circle,rgba(240,180,76,.28),rgba(240,180,76,0) 70%);box-shadow:inset 0 0 0 2px rgba(240,180,76,.55)}
+
+#strip{display:none;flex:none;width:60px;place-items:center;touch-action:none;color:var(--mute);font-size:14px;
+  background:repeating-linear-gradient(to bottom,transparent 0 15px,rgba(233,237,242,.07) 15px 16px),var(--bg);box-shadow:inset 1px 0 0 var(--edge)}
+.strip #strip{display:grid}
+#strip span{writing-mode:vertical-rl;pointer-events:none}
+
+/* Landscape pad even with the phone's rotation lock on: the page turns itself, the phone is held turned to the left. */
+body.rot{inset:auto;left:0;top:0;width:var(--h);height:var(--w);transform-origin:0 0;transform:rotate(90deg) translateY(-100%)}
+
+#panel{position:fixed;left:0;right:0;bottom:0;max-height:92%;overflow:auto;touch-action:pan-y;overscroll-behavior:contain;
+  padding:18px max(16px,env(safe-area-inset-right)) max(20px,env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left));
+  background:var(--bg);border-radius:24px 24px 0 0;box-shadow:0 -1px 0 var(--edge),0 -20px 40px rgba(0,0,0,.45)}
+#panel h2{font-size:15px;font-weight:600;color:var(--mute);margin:18px 0 10px}
+.top{display:flex;justify-content:space-between;align-items:center}
+#panel .top h2{margin:0}
+#close{min-height:48px;padding:0 20px;border-radius:24px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:8px}
+.grid button{min-height:58px;padding:8px 12px;border-radius:14px;text-align:left;line-height:1.2}
+.grid button small{display:block;color:var(--mute);font-size:13px;margin-top:2px}
+button.held{background:var(--press)}
+.row{display:flex;align-items:center;justify-content:space-between;gap:16px;min-height:56px}
+.row input[type=checkbox]{width:28px;height:28px;accent-color:var(--amber);flex:none}
+input[type=range]{width:100%;height:44px;accent-color:var(--amber);margin:0}
+output{font-variant-numeric:tabular-nums;color:var(--mute)}
+details{margin-top:14px;color:var(--mute);font-size:15px}
+summary{min-height:48px;display:flex;align-items:center;color:var(--ink)}
+details ul{margin:4px 0 0;padding-left:20px}
+details li{margin:4px 0}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<div class="surface">
+  <div id="pad" role="application" aria-label="Zone tactile : glissez pour déplacer le pointeur, touchez pour cliquer. Cinq doigts ouvrent les actions et réglages.">
+    <div id="status" role="status" aria-live="polite" data-s="wait"><span class="dot" aria-hidden="true"></span><span id="stxt">Connexion…</span><span id="rtt"></span></div>
+    <p id="hint">Glissez un doigt pour déplacer le pointeur<span>Posez 5 doigts pour les actions et réglages</span></p>
+  </div>
+  <div id="strip" role="application" aria-label="Bande de défilement : glissez vers le haut ou le bas"><span>Défiler</span></div>
+</div>
+
+<section id="panel" hidden aria-label="Actions et réglages">
+  <div class="top"><h2>Actions</h2><button id="close">Fermer</button></div>
+  <div class="grid">
+    <button data-btn="0">Clic gauche<small>maintenir = maintenu</small></button>
+    <button data-btn="1">Clic droit<small>2 doigts, toucher</small></button>
+    <button data-btn="2">Clic milieu<small>3 doigts, toucher</small></button>
+    <button data-act="windows">Changer de fenêtre<small>3 doigts, gauche ou droite</small></button>
+    <button data-act="taskview">Vue des tâches<small>3 doigts vers le haut</small></button>
+    <button data-act="desktop">Afficher le bureau<small>3 doigts vers le bas</small></button>
+    <button data-act="vdleft">Bureau virtuel précédent<small>4 doigts à gauche</small></button>
+    <button data-act="vdright">Bureau virtuel suivant<small>4 doigts à droite</small></button>
+    <button data-act="zoomin">Zoom avant<small>2 doigts, écarter</small></button>
+    <button data-act="zoomout">Zoom arrière<small>2 doigts, pincer</small></button>
+    <button data-act="esc">Échap</button>
+    <button data-act="enter">Entrée</button>
+  </div>
+
+  <h2>Réglages</h2>
+  <label for="sens" class="row"><span>Vitesse du pointeur</span><output id="sensv"></output></label>
+  <input id="sens" type="range" min="0.5" max="6" step="0.1">
+  <label for="accel" class="row"><span>Accélération (0 = vitesse constante)</span><output id="accelv"></output></label>
+  <input id="accel" type="range" min="0" max="2" step="0.1">
+  <label for="scroll" class="row"><span>Vitesse du défilement</span><output id="scrollv"></output></label>
+  <input id="scroll" type="range" min="0.3" max="4" step="0.1">
+  <label class="row"><span>Pavé en paysage, même si la rotation du téléphone est bloquée</span><input id="land" type="checkbox"></label>
+  <label class="row"><span>Bande de défilement sur le côté</span><input id="stripOn" type="checkbox"></label>
+  <label class="row"><span>Bande à gauche (gaucher)</span><input id="lefty" type="checkbox"></label>
+  <label class="row" id="hapticsRow"><span>Vibrations</span><input id="haptics" type="checkbox"></label>
+
+  <details>
+    <summary>Gestes</summary>
+    <ul>
+      <li>1 doigt : déplacer. Toucher : clic. Toucher puis glisser : glisser-déposer.</li>
+      <li>2 doigts : défiler. Toucher : clic droit. Pincer ou écarter : zoom.</li>
+      <li>3 doigts : glissez vers la gauche ou la droite pour ouvrir le sélecteur de fenêtres, puis déplacez-vous dans toutes les directions. Levez les doigts pour choisir. Haut : vue des tâches. Bas : bureau.</li>
+      <li>4 doigts : gauche ou droite pour changer de bureau virtuel, un bureau de plus à chaque pas.</li>
+      <li>5 doigts : ouvrir ce panneau.</li>
+    </ul>
+  </details>
+</section>
+
+<script>
+const $ = s => document.querySelector(s);
+const store = {
+  get(k, d) { try { const v = localStorage.getItem(k); return v === null ? d : JSON.parse(v); } catch { return d; } },
+  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} },
+};
+const tok = new URLSearchParams(location.hash.slice(1)).get('t') || store.get('t', '');
+if (tok) store.set('t', tok);
+let sens = store.get('sens', 2.5), accel = store.get('accel', 0.5), scrollSens = store.get('scroll', 1), haptics = store.get('haptics', true);
+
+// ---- connection ----
+let ws = null, delay = 250, fails = 0, replaced = false, openedAt = 0;
+const statusEl = $('#status');
+function status(s, txt, rtt = '') { statusEl.dataset.s = s; $('#stxt').textContent = txt; $('#rtt').textContent = rtt; }
+const open = () => ws && ws.readyState === 1;
+function send(data) { if (open()) ws.send(data); }
+
+function connect() {
+  if (!tok) return status('off', 'Scannez le QR code affiché sur le PC');
+  if (ws) return;
+  status('wait', fails > 2 ? 'PC introuvable : même Wi-Fi ? Programme lancé ?' : 'Connexion…');
+  ws = new WebSocket(`ws://${location.host}/ws?t=${encodeURIComponent(tok)}`);
+  ws.binaryType = 'arraybuffer';
+  ws.onopen = () => {
+    fails = 0; openedAt = performance.now();
+    pts.clear(); n = 0; dx = dy = dp = 0; draw(); // fingers already down are ignored: no jump
+    ws.send('sens ' + sens); ws.send('accel ' + accel); ws.send('scroll ' + scrollSens);
+    status('on', 'Connecté');
+    ping(); wake();
+  };
+  ws.onmessage = e => {
+    const b = new DataView(e.data);
+    if (b.getUint8(0) === 1) buzz();
+    else if (b.getUint8(0) === 9) status('on', 'Connecté', Math.max(1, Math.round((performance.now() >>> 0) - b.getUint32(1, true))) + ' ms');
+  };
+  ws.onclose = e => {
+    ws = null;
+    if (e.code === 4000) { replaced = true; return status('off', 'Utilisé par un autre appareil. Touchez pour reprendre.'); }
+    fails++;
+    if (openedAt && performance.now() - openedAt > 3000) delay = 250; // only a connection that held resets the backoff: no reconnect storm
+    openedAt = 0;
+    status(fails > 2 ? 'off' : 'wait', fails > 2 ? 'PC introuvable : même Wi-Fi ? Programme lancé ?' : 'Reconnexion…');
+    if (!document.hidden) { setTimeout(connect, delay); delay = Math.min(delay * 2, 2000); }
+  };
+}
+function ping() { // latency probe, also the heartbeat that lets the PC release keys if Wi-Fi drops
+  const b = new DataView(new ArrayBuffer(5));
+  b.setUint8(0, 9); b.setUint32(1, performance.now() >>> 0, true);
+  send(b.buffer);
+}
+setInterval(ping, 1000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden && !replaced) { connect(); wake(); } });
+function wake() { try { navigator.wakeLock?.request('screen').catch(() => {}); } catch {} } // HTTPS only; harmless elsewhere
+function buzz() { if (haptics && navigator.vibrate) navigator.vibrate(8); }
+
+// ---- touch pad ----
+const pad = $('#pad'), hint = $('#hint'), panel = $('#panel');
+const pts = new Map(); // touch id -> {x, y}
+let n = 0, dx = 0, dy = 0, dp = 0, spread = 0;
+const q = v => Math.max(-32768, Math.min(32767, Math.round(v * 8)));
+
+function frame() {
+  if (!open()) { dx = dy = dp = 0; return; }
+  const qx = q(dx), qy = q(dy), qp = q(dp);
+  dx -= qx / 8; dy -= qy / 8; dp -= qp / 8; // keep the sub-unit rest for the next frame
+  const b = new DataView(new ArrayBuffer(12));
+  b.setUint8(0, 0); b.setUint8(1, n); b.setUint32(2, performance.now() >>> 0, true);
+  b.setInt16(6, qx, true); b.setInt16(8, qy, true); b.setInt16(10, qp, true);
+  ws.send(b.buffer);
+}
+function spreadNow() {
+  if (pts.size < 2) return 0;
+  let cx = 0, cy = 0, s = 0;
+  for (const p of pts.values()) { cx += p.x; cy += p.y; }
+  cx /= pts.size; cy /= pts.size;
+  for (const p of pts.values()) s += Math.hypot(p.x - cx, p.y - cy);
+  return s / pts.size;
+}
+// Finger count changed: flush pending movement, then send the new count right away (taps never wait for a frame).
+function fingers(e) {
+  e.preventDefault();
+  const live = new Map();
+  for (const t of e.targetTouches) live.set(t.identifier, pts.get(t.identifier) || pos(t));
+  if (dx || dy || dp) frame();
+  pts.clear(); live.forEach((v, k) => pts.set(k, v));
+  n = pts.size; spread = spreadNow();
+  frame(); draw();
+  if (e.type === 'touchstart') {
+    hint.hidden = true;
+    if (!ws) { replaced = false; fails = 0; delay = 250; connect(); }
+    if (n >= 5) showPanel(true);
+  } else if (!document.fullscreenElement) {
+    fullscreen(); // touchend is the touch event that allows it; back in fullscreen if the system bars were brought back
+  }
+}
+// Browsers already coalesce touchmove to one per display frame, so sending here is one message per frame with no extra wait.
+function moved(e) {
+  e.preventDefault();
+  let mx = 0, my = 0;
+  for (const t of e.changedTouches) {
+    const p = pts.get(t.identifier);
+    if (!p) continue;
+    const c = pos(t);
+    mx += c.x - p.x; my += c.y - p.y;
+    p.x = c.x; p.y = c.y;
+  }
+  if (!pts.size) return;
+  dx += mx / pts.size; dy += my / pts.size;
+  if (pts.size > 1) { // pinch as a ratio (100 × ln), so it feels the same wherever the fingers are
+    const s = spreadNow();
+    if (s > 0 && spread > 0) dp += 100 * Math.log(s / spread);
+    spread = s;
+  }
+  frame(); draw();
+}
+for (const t of ['touchstart', 'touchend', 'touchcancel']) pad.addEventListener(t, fingers, { passive: false });
+pad.addEventListener('touchmove', moved, { passive: false });
+
+const rings = Array.from({ length: 5 }, () => pad.appendChild(Object.assign(document.createElement('div'), { className: 'ring' })));
+// Page coordinates: equal to the screen's, or turned a quarter when the page is rotated (body.rot).
+let rot = false, landscape = store.get('land', true), drawQueued = false, origin = { x: 0, y: 0 };
+const pos = t => rot ? { x: t.clientY, y: innerWidth - t.clientX } : { x: t.clientX, y: t.clientY };
+function layout() {
+  const was = rot;
+  rot = landscape && innerHeight > innerWidth;
+  document.body.style.setProperty('--w', innerWidth + 'px');
+  document.body.style.setProperty('--h', innerHeight + 'px');
+  document.body.classList.toggle('rot', rot);
+  const r = pad.getBoundingClientRect();
+  origin = rot ? { x: r.top, y: innerWidth - r.right } : { x: r.left, y: r.top };
+  if (was !== rot) pts.clear(); // stored positions are in the old coordinates
+}
+addEventListener('resize', layout);
+function draw() {
+  if (drawQueued) return;
+  drawQueued = true;
+  requestAnimationFrame(() => {
+    drawQueued = false;
+    let i = 0;
+    for (const p of pts.values()) {
+      if (i >= rings.length) break;
+      const r = rings[i++];
+      r.style.display = 'block';
+      r.style.transform = `translate(${p.x - origin.x}px,${p.y - origin.y}px)`;
+    }
+    for (; i < rings.length; i++) rings[i].style.display = 'none';
+  });
+}
+
+// ---- scroll strip (optional) ----
+const strip = $('#strip');
+let sy = null, sAcc = 0;
+strip.addEventListener('touchstart', e => { e.preventDefault(); sy = pos(e.targetTouches[0]).y; }, { passive: false });
+strip.addEventListener('touchmove', e => {
+  e.preventDefault();
+  const t = e.targetTouches[0];
+  if (!t || sy === null) return;
+  const y = pos(t).y;
+  sAcc += y - sy; sy = y;
+  const v = q(sAcc); sAcc -= v / 8;
+  const b = new DataView(new ArrayBuffer(3));
+  b.setUint8(0, 3); b.setInt16(1, v, true);
+  send(b.buffer);
+}, { passive: false });
+strip.addEventListener('touchend', e => { e.preventDefault(); sy = e.targetTouches[0] ? pos(e.targetTouches[0]).y : null; }, { passive: false });
+
+// ---- panel buttons ----
+function press(btn, down) {
+  if (btn.classList.contains('held') === down) return;
+  btn.classList.toggle('held', down);
+  send(new Uint8Array([1, +btn.dataset.btn, down ? 1 : 0]));
+  if (down) buzz();
+}
+for (const btn of document.querySelectorAll('[data-btn]')) {
+  btn.addEventListener('pointerdown', e => { e.preventDefault(); btn.setPointerCapture(e.pointerId); press(btn, true); });
+  for (const t of ['pointerup', 'pointercancel', 'lostpointercapture']) btn.addEventListener(t, () => press(btn, false));
+  btn.addEventListener('keydown', e => { if ((e.key === ' ' || e.key === 'Enter') && !e.repeat) { e.preventDefault(); press(btn, true); } });
+  btn.addEventListener('keyup', e => { if (e.key === ' ' || e.key === 'Enter') press(btn, false); });
+}
+for (const btn of document.querySelectorAll('[data-act]')) btn.addEventListener('click', () => { send(btn.dataset.act); buzz(); });
+document.addEventListener('contextmenu', e => e.preventDefault());
+document.addEventListener('gesturestart', e => e.preventDefault()); // iOS page zoom
+
+// ---- panel and settings ----
+function showPanel(on) { panel.hidden = !on; if (on) { buzz(); $('#close').focus(); } }
+$('#close').addEventListener('click', () => showPanel(false));
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && !panel.hidden) showPanel(false); });
+
+function slider(id, key, value, apply) {
+  const el = $('#' + id), out = $('#' + id + 'v');
+  el.value = value; out.textContent = '×' + (+value).toFixed(1);
+  el.addEventListener('input', () => { const v = +el.value; out.textContent = '×' + v.toFixed(1); store.set(key, v); apply(v); });
+}
+slider('sens', 'sens', sens, v => { sens = v; send('sens ' + v); });
+slider('accel', 'accel', accel, v => { accel = v; send('accel ' + v); });
+slider('scroll', 'scroll', scrollSens, v => { scrollSens = v; send('scroll ' + v); });
+function toggle(id, key, value, apply) {
+  const el = $('#' + id);
+  el.checked = value; apply(value);
+  el.addEventListener('change', () => { store.set(key, el.checked); apply(el.checked); });
+}
+toggle('stripOn', 'strip', store.get('strip', false), on => { document.body.classList.toggle('strip', on); layout(); });
+toggle('lefty', 'left', store.get('left', false), on => { document.body.classList.toggle('left', on); layout(); });
+toggle('land', 'land', landscape, on => { landscape = on; layout(); lockOrientation(); });
+if (!navigator.vibrate) $('#hapticsRow').hidden = true;
+toggle('haptics', 'haptics', haptics, on => { haptics = on; });
+
+// Fullscreen hides the address bar and Android's status and navigation bars.
+function fullscreen() { document.documentElement.requestFullscreen?.({ navigationUI: 'hide' }).then(lockOrientation, () => {}); }
+// Android, fullscreen only: let the system turn the screen. Elsewhere body.rot does it.
+function lockOrientation() {
+  try { landscape ? screen.orientation.lock('landscape').catch(() => {}) : screen.orientation.unlock(); } catch {}
+}
+document.addEventListener('fullscreenchange', () => setTimeout(layout, 100));
+
+layout();
+connect();
+</script>
+</body>
+</html>
